@@ -1,0 +1,14 @@
+[project]
+name = "codemode"
+version = "0.1.0"
+description = "Code Mode: use LLMs to generate executable code that performs tool calls."
+readme = "README.md"
+authors = [{ name = "Xin", email = "xin@imfing.com" }]
+requires-python = ">=3.10"
+dependencies = [
+    "jsrun>=0.1.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.10.4,<0.11.0"]
+build-backend = "uv_build"
