@@ -51,3 +51,70 @@ async def test_start_resolves_passed_fns_directly():
     await session.cancel()
     assert isinstance(event, RunCompleted)
     assert event.result == 12
+
+
+async def test_unknown_call_id_raises():
+    executor = Executor()
+    session = await executor.start("async () => 1")
+    event = await session.next_event()
+    await session.cancel()
+    with pytest.raises(KeyError):
+        await session.submit_result("bad-id", 42)
+
+
+async def test_cancel_with_pending_call_does_not_hang():
+    executor = Executor()
+    session = await executor.start("async () => codemode.never({})")
+    event = await session.next_event()
+    assert isinstance(event, HostCallRequest)
+    await session.cancel()  # should return without hanging
+
+
+async def test_closed_executor_raises_on_start():
+    executor = Executor()
+    executor.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        await executor.start("async () => 1")
+
+
+async def test_host_error_surfaces_in_js():
+    executor = Executor()
+    code = """
+    async () => {
+      try {
+        await codemode.fail({});
+      } catch (e) {
+        return e.message;
+      }
+    }
+    """
+    session = await executor.start(code)
+    event = await session.next_event()
+    assert isinstance(event, HostCallRequest)
+    await session.submit_error(event.call_id, "something went wrong")
+    terminal = await session.next_event()
+    await session.cancel()
+    assert isinstance(terminal, RunCompleted)
+    assert terminal.result == "something went wrong"
+
+
+async def test_logs_present_on_run_completed():
+    executor = Executor()
+    session = await executor.start('async () => { console.log("hi"); return 1; }')
+    event = await session.next_event()
+    await session.cancel()
+    assert isinstance(event, RunCompleted)
+    assert event.logs == ["hi"]
+
+
+async def test_execute_convenience_wrapper():
+    async def add(args):
+        return args["a"] + args["b"]
+
+    executor = Executor()
+    event = await executor.execute(
+        "async () => codemode.add({ a: 3, b: 4 })",
+        fns={"add": add},
+    )
+    assert isinstance(event, RunCompleted)
+    assert event.result == 7

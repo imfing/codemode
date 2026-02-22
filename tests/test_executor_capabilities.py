@@ -1,5 +1,4 @@
-import pytest
-from codemode import Executor
+from codemode import Executor, RunCompleted, RunFailed
 
 
 class EchoCapability:
@@ -13,16 +12,11 @@ class EchoCapability:
 
 async def test_capability_namespace_routing():
     executor = Executor(capabilities=[EchoCapability()])
-    code = """
-    async () => {
-      const result = await codemode.echo.ping({ msg: "hello" });
-      return result;
-    }
-    """
-    result = await executor.execute(code)
+    code = 'async () => codemode.echo.ping({ msg: "hello" })'
+    event = await executor.execute(code)
     executor.close()
-    assert result.error is None
-    assert result.result == "pong:hello"
+    assert isinstance(event, RunCompleted)
+    assert event.result == "pong:hello"
 
 
 async def test_flat_fns_still_work_alongside_capabilities():
@@ -37,7 +31,7 @@ async def test_flat_fns_still_work_alongside_capabilities():
     async def add(args):
         return int(args["a"]) + int(args["b"])
 
-    result = await executor.execute(code, fns={"add": add})
+    event = await executor.execute(code, fns={"add": add})
     executor.close()
-    assert result.error is None
-    assert result.result == {"a": 3, "b": "pong:hi"}
+    assert isinstance(event, RunCompleted)
+    assert event.result == {"a": 3, "b": "pong:hi"}
