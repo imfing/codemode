@@ -8,6 +8,7 @@ from codemode.executor import HostFn
 
 class HttpCapability:
     namespace = "http"
+    description = "Make outbound HTTP requests to allowed hosts"
 
     def __init__(self, *, allowed_hosts: list[str] | None = None) -> None:
         self._allowed_hosts: set[str] | None = (
@@ -24,15 +25,23 @@ class HttpCapability:
         if host not in self._allowed_hosts:
             raise ValueError(f"Host {host!r} is not allowed")
 
-    async def _fetch(self, args: dict[str, Any]) -> dict[str, Any]:
-        url = str(args["url"])
+    async def _fetch(
+        self,
+        *,
+        url: str,
+        method: str = "GET",
+        headers: dict[str, str] | None = None,
+        body: str | None = None,
+    ) -> dict[str, Any]:
+        """Make an HTTP request and return status, headers, and body."""
         self._check_host(url)
-        method = str(args.get("method", "GET"))
-        headers = dict(args.get("headers") or {})
-        body = args.get("body")
-
         async with httpx.AsyncClient() as client:
-            resp = await client.request(method, url, headers=headers, content=body)
+            resp = await client.request(
+                method,
+                url,
+                headers=dict(headers or {}),
+                content=body,
+            )
             return {
                 "status": resp.status_code,
                 "headers": dict(resp.headers),
