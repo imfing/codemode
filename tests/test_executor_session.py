@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from codemode import Executor, HostCallRequest, RunCompleted, RunFailed, RunEvent
 
@@ -125,3 +127,43 @@ async def test_execute_returns_run_failed_for_unknown_tool():
     event = await executor.execute("async () => codemode.unknown({})")
     assert isinstance(event, RunFailed)
     assert "unknown" in event.error.lower()
+
+
+async def test_execute_unknown_tool_preserves_logs():
+    executor = Executor()
+    event = await executor.execute(
+        'async () => { console.log("before"); await codemode.unknown({}); }'
+    )
+    assert isinstance(event, RunFailed)
+    assert "unknown" in event.error.lower()
+    assert event.logs == ["before"]
+
+
+async def test_start_emits_failure_if_runtime_bind_fails(monkeypatch):
+    import codemode.executor as executor_mod
+
+    state = {"closed": False}
+
+    class FakeRuntime:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def bind_function(self, *_args, **_kwargs):
+            raise RuntimeError("bind exploded")
+
+        async def eval_async(self, *_args, **_kwargs):
+            raise AssertionError("eval_async should not be called")
+
+        def close(self) -> None:
+            state["closed"] = True
+
+    monkeypatch.setattr(executor_mod, "Runtime", FakeRuntime)
+
+    executor = Executor()
+    session = await executor.start("async () => 1")
+    event = await asyncio.wait_for(session.next_event(), timeout=1.0)
+    await session.cancel()
+
+    assert isinstance(event, RunFailed)
+    assert "bind exploded" in event.error
+    assert state["closed"] is True

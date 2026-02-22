@@ -84,9 +84,8 @@ class RunSession:
             finally:
                 self._pending.pop(call_id, None)
 
-        self._runtime.bind_function("__codemode_call", _dispatch)
-
         try:
+            self._runtime.bind_function("__codemode_call", _dispatch)
             out = await self._runtime.eval_async(script, timeout=self._timeout_s)
             if not isinstance(out, dict):
                 await self.events.put(RunFailed(error="Invalid response shape"))
@@ -163,11 +162,14 @@ class Executor:
         self, code: str, fns: Mapping[str, HostFn] | None = None
     ) -> RunCompleted | RunFailed:
         session = await self.start(code, fns=fns)
-        event = await session.next_event()
-        await session.cancel()
-        if isinstance(event, HostCallRequest):
-            return RunFailed(error=f"Unknown tool: {event.target!r}")
-        return event
+        try:
+            event = await session.next_event()
+            while isinstance(event, HostCallRequest):
+                await session.submit_error(event.call_id, f"Unknown tool: {event.target!r}")
+                event = await session.next_event()
+            return event
+        finally:
+            await session.cancel()
 
     def close(self) -> None:
         self._closed = True
