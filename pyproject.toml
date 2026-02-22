@@ -6,6 +6,7 @@ readme = "README.md"
 authors = [{ name = "Xin", email = "xin@imfing.com" }]
 requires-python = ">=3.10"
 dependencies = [
+    "httpx>=0.28.1",
     "jsrun>=0.1.0",
 ]
 

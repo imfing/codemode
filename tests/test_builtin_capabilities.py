@@ -1,7 +1,8 @@
 import os
 import pytest
+from unittest.mock import AsyncMock, MagicMock, patch
 from codemode import Executor
-from codemode.capabilities import EnvCapability, FsCapability
+from codemode.capabilities import EnvCapability, FsCapability, HttpCapability
 
 
 async def test_env_get_allowed_key():
@@ -72,3 +73,47 @@ async def test_fs_path_traversal_blocked(tmp_path):
     executor.close()
     assert result.error is not None
     assert "not within allowed" in result.error
+
+
+async def test_http_fetch_allowed_host():
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.headers = {"content-type": "application/json"}
+    mock_response.text = '{"ok": true}'
+
+    executor = Executor(capabilities=[HttpCapability(allowed_hosts=["api.example.com"])])
+    code = 'async () => codemode.http.fetch({ url: "https://api.example.com/data" })'
+
+    with patch("httpx.AsyncClient.request", new=AsyncMock(return_value=mock_response)):
+        result = await executor.execute(code)
+    executor.close()
+
+    assert result.error is None
+    assert result.result["status"] == 200
+    assert result.result["body"] == '{"ok": true}'
+
+
+async def test_http_fetch_blocked_host():
+    executor = Executor(capabilities=[HttpCapability(allowed_hosts=["api.example.com"])])
+    code = 'async () => codemode.http.fetch({ url: "https://evil.com/data" })'
+    result = await executor.execute(code)
+    executor.close()
+    assert result.error is not None
+    assert "not allowed" in result.error
+
+
+async def test_http_fetch_unrestricted():
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.headers = {}
+    mock_response.text = "ok"
+
+    executor = Executor(capabilities=[HttpCapability()])
+    code = 'async () => codemode.http.fetch({ url: "https://any.com/" })'
+
+    with patch("httpx.AsyncClient.request", new=AsyncMock(return_value=mock_response)):
+        result = await executor.execute(code)
+    executor.close()
+
+    assert result.error is None
+    assert result.result["status"] == 200
