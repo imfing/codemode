@@ -8,6 +8,7 @@ from .executor import (
     RunFailed,
     RunSession,
 )
+from .stubs import generate_stubs
 
 __all__ = [
     "Capability",
@@ -20,4 +21,5 @@ __all__ = [
     "EnvCapability",
     "FsCapability",
     "HttpCapability",
+    "generate_stubs",
 ]

@@ -41,6 +41,7 @@ async def test_flat_fns_still_work_alongside_capabilities():
 
 async def test_typed_kwargs_flat_fn():
     """Flat function with keyword-only params is called with unpacked args."""
+
     async def add(*, a: int, b: int) -> int:
         return a + b
 
@@ -73,6 +74,7 @@ async def test_typed_kwargs_capability():
 
 async def test_dict_style_still_works():
     """Existing dict-style functions are not broken by the dispatch change."""
+
     async def legacy(args: dict) -> int:
         return args["v"] * 2
 

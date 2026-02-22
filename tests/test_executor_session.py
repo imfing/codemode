@@ -182,3 +182,30 @@ async def test_executor_context_manager_closes_on_exit():
         pass
     with pytest.raises(RuntimeError, match="closed"):
         await ex.execute("async () => 1")
+
+
+async def test_runsession_context_manager_returns_session():
+    executor = Executor()
+    async with await executor.start("async () => 42") as session:
+        event = await session.next_event()
+        assert isinstance(event, RunCompleted)
+        assert event.result == 42
+
+
+async def test_runsession_context_manager_cancels_on_exit():
+    executor = Executor()
+    code = """
+    async () => {
+      await codemode.never({ value: 1 });
+      return 1;
+    }
+    """
+    session = await executor.start(code)
+    async with session as active:
+        event = await active.next_event()
+        assert isinstance(event, HostCallRequest)
+        assert event.target == "never"
+        assert event.input == {"value": 1}
+
+    with pytest.raises(KeyError):
+        await session.submit_result(event.call_id, 123)

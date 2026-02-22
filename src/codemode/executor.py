@@ -11,18 +11,24 @@ HostFn = Callable[..., Awaitable[Any] | Any]
 
 
 def _is_kwargs_style(fn: "Callable[..., Any]") -> bool:
-    """Return True if *fn* uses keyword-only params (typed style) vs a single dict arg."""
+    """Return True for keyword-only (typed) host fns vs single-dict host fns."""
     try:
         sig = inspect.signature(fn)
     except (ValueError, TypeError):
         return False
     return any(
-        p.kind == inspect.Parameter.KEYWORD_ONLY
-        for p in sig.parameters.values()
+        p.kind == inspect.Parameter.KEYWORD_ONLY for p in sig.parameters.values()
     )
 
 
 class Capability(Protocol):
+    """Capability contract for executor registration.
+
+    Optional metadata (for example ``description`` used by ``generate_stubs``)
+    may be present on implementations and is read via ``getattr``. It is not
+    declared here so existing capabilities remain protocol-compatible.
+    """
+
     namespace: str
 
     def exports(self) -> dict[str, HostFn]: ...
@@ -64,6 +70,12 @@ class RunSession:
         self._pending: dict[str, asyncio.Future[Any]] = {}
         self._counter = 0
         self._task = asyncio.create_task(self._run(script, all_fns))
+
+    async def __aenter__(self) -> "RunSession":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.cancel()
 
     async def _run(self, script: str, all_fns: dict[str, HostFn]) -> None:
         loop = asyncio.get_running_loop()
@@ -227,24 +239,36 @@ class Executor:
           try {{
             fn = eval({source});
           }} catch (err) {{
-            return {{
-              result: undefined,
-              error: `Code parse error: ${{err.message}}`,
-              logs: __logs
-            }};
+            if (err instanceof SyntaxError) {{
+              // Fallback: wrap bare statements in an async function.
+              try {{
+                fn = eval(`(async () => {{\\n${{  {source}  }}\\n}})`);
+              }} catch (_) {{
+                return {{
+                  result: undefined,
+                  error: `Code parse error: ${{err.message}}`,
+                  logs: __logs
+                }};
+              }}
+            }} else {{
+              return {{
+                result: undefined,
+                error: `Code parse error: ${{err.message}}`,
+                logs: __logs
+              }};
+            }}
           }}
 
           if (typeof fn !== "function") {{
-            return {{
-              result: undefined,
-              error: "Code must evaluate to a function (e.g. async () => {{ ... }})",
-              logs: __logs
-            }};
+            // The code evaluated to a non-function value; wrap it as a
+            // return expression inside an async function.
+            const __val = fn;
+            fn = async () => __val;
           }}
 
           try {{
             const result = await fn();
-            return {{ result, logs: __logs }};
+            return {{ result: result === undefined ? null : result, logs: __logs }};
           }} catch (err) {{
             return {{
               result: undefined,
