@@ -10,6 +10,11 @@ from jsrun import Runtime, RuntimeConfig, JavaScriptError
 Fn = Callable[[dict[str, Any]], Awaitable[Any] | Any]
 
 
+class Capability(Protocol):
+    namespace: str
+    def functions(self) -> dict[str, Fn]: ...
+
+
 @dataclass
 class ExecuteResult:
     result: Any = None
@@ -27,19 +32,26 @@ class Executor:
         *,
         timeout_s: float = 60.0,
         max_heap_bytes: int = 16 * 1024 * 1024,
+        capabilities: list[Capability] | None = None,
     ) -> None:
         self._timeout_s = timeout_s
         self._max_heap_bytes = max_heap_bytes
         self._lock = asyncio.Lock()
         self._runtime = Runtime(RuntimeConfig(max_heap_size=self._max_heap_bytes))
         self._closed = False
+        self._capabilities: list[Capability] = capabilities or []
 
-    async def execute(self, code: str, fns: Mapping[str, Fn]) -> ExecuteResult:
+    async def execute(self, code: str, fns: Mapping[str, Fn] | None = None) -> ExecuteResult:
         if self._closed:
             return ExecuteResult(error="Executor is closed")
 
+        all_fns: dict[str, Fn] = dict(fns or {})
+        for cap in self._capabilities:
+            for fn_name, fn in cap.functions().items():
+                all_fns[f"{cap.namespace}.{fn_name}"] = fn
+
         async def _dispatch(tool_name: str, args_json: str) -> str:
-            fn = fns.get(tool_name)
+            fn = all_fns.get(tool_name)
             if fn is None:
                 return json.dumps({"error": f"Tool {tool_name} not found"})
 
@@ -57,7 +69,8 @@ class Executor:
 
         self._runtime.bind_function("__codemode_call", _dispatch)
 
-        script = self._build_script(code)
+        namespaces = [cap.namespace for cap in self._capabilities]
+        script = self._build_script(code, namespaces)
         async with self._lock:
             try:
                 out = await self._runtime.eval_async(script, timeout=self._timeout_s)
@@ -81,8 +94,9 @@ class Executor:
             self._closed = True
 
     @staticmethod
-    def _build_script(code: str) -> str:
+    def _build_script(code: str, namespaces: list[str]) -> str:
         source = json.dumps(code)
+        ns_json = json.dumps(namespaces)
         return f"""
         (async () => {{
           const __logs = [];
@@ -90,13 +104,18 @@ class Executor:
           console.warn = (...a) => __logs.push("[warn] " + a.map(String).join(" "));
           console.error = (...a) => __logs.push("[error] " + a.map(String).join(" "));
 
+          const __ns = new Set({ns_json});
+          const __call = (key) => async (args) => {{
+            const resJson = await __codemode_call(key, JSON.stringify(args ?? {{}}));
+            const data = JSON.parse(resJson);
+            if (data.error) throw new Error(data.error);
+            return data.result;
+          }};
+
           const codemode = new Proxy({{}}, {{
-            get: (_, toolName) => async (args) => {{
-              const resJson = await __codemode_call(String(toolName), JSON.stringify(args ?? {{}}));
-              const data = JSON.parse(resJson);
-              if (data.error) throw new Error(data.error);
-              return data.result;
-            }}
+            get: (_, key) => __ns.has(key)
+              ? new Proxy({{}}, {{ get: (_, fn) => __call(`${{key}}.${{fn}}`) }})
+              : __call(key)
           }});
 
           let fn;
