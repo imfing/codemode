@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import inspect
 import json
 from dataclasses import dataclass
@@ -16,14 +17,117 @@ class Capability(Protocol):
 
 
 @dataclass
-class ExecutionResult:
+class HostCallRequest:
+    call_id: str
+    target: str
+    input: dict[str, Any]
+
+
+@dataclass
+class RunCompleted:
     result: Any = None
-    error: str | None = None
     logs: list[str] | None = None
 
 
-class SupportsExecute(Protocol):
-    async def execute(self, code: str, fns: Mapping[str, HostFn]) -> ExecutionResult: ...
+@dataclass
+class RunFailed:
+    error: str
+    logs: list[str] | None = None
+
+
+RunEvent = HostCallRequest | RunCompleted | RunFailed
+
+
+class RunSession:
+    def __init__(
+        self,
+        runtime: Runtime,
+        script: str,
+        all_fns: dict[str, HostFn],
+        timeout_s: float,
+    ) -> None:
+        self._runtime = runtime
+        self._timeout_s = timeout_s
+        self.events: asyncio.Queue[RunEvent] = asyncio.Queue()
+        self._pending: dict[str, asyncio.Future[Any]] = {}
+        self._counter = 0
+        self._task = asyncio.create_task(self._run(script, all_fns))
+
+    async def _run(self, script: str, all_fns: dict[str, HostFn]) -> None:
+        loop = asyncio.get_running_loop()
+
+        async def _dispatch(tool_name: str, args_json: str) -> str:
+            args = json.loads(args_json) if args_json else {}
+            if not isinstance(args, dict):
+                return json.dumps({"error": "Tool args must be an object"})
+
+            fn = all_fns.get(tool_name)
+            if fn is not None:
+                try:
+                    value = fn(args)
+                    if inspect.isawaitable(value):
+                        value = await value
+                    return json.dumps({"result": value})
+                except Exception as exc:
+                    return json.dumps({"error": str(exc)})
+
+            call_id = str(self._counter)
+            self._counter += 1
+            fut: asyncio.Future[Any] = loop.create_future()
+            self._pending[call_id] = fut
+            await self.events.put(HostCallRequest(call_id=call_id, target=tool_name, input=args))
+            try:
+                value = await fut
+                return json.dumps({"result": value})
+            except Exception as exc:
+                return json.dumps({"error": str(exc)})
+            finally:
+                self._pending.pop(call_id, None)
+
+        self._runtime.bind_function("__codemode_call", _dispatch)
+
+        try:
+            out = await self._runtime.eval_async(script, timeout=self._timeout_s)
+            if not isinstance(out, dict):
+                await self.events.put(RunFailed(error="Invalid response shape"))
+                return
+            error = out.get("error")
+            if error:
+                await self.events.put(RunFailed(error=str(error), logs=out.get("logs")))
+            else:
+                await self.events.put(RunCompleted(result=out.get("result"), logs=out.get("logs")))
+        except TimeoutError:
+            await self.events.put(RunFailed(error="Execution timed out"))
+        except JavaScriptError as exc:
+            await self.events.put(RunFailed(error=f"JavaScript runtime error: {exc}"))
+        except Exception as exc:
+            await self.events.put(RunFailed(error=f"Executor failure: {exc}"))
+        finally:
+            self._runtime.close()
+
+    async def next_event(self) -> RunEvent:
+        return await self.events.get()
+
+    def _get_pending(self, call_id: str) -> "asyncio.Future[Any]":
+        fut = self._pending.get(call_id)
+        if fut is None or fut.done():
+            raise KeyError(f"Unknown or already-settled call_id: {call_id!r}")
+        return fut
+
+    async def submit_result(self, call_id: str, value: Any) -> None:
+        self._get_pending(call_id).set_result(value)
+
+    async def submit_error(self, call_id: str, error: str) -> None:
+        self._get_pending(call_id).set_exception(RuntimeError(error))
+
+    async def cancel(self) -> None:
+        for fut in self._pending.values():
+            if not fut.done():
+                fut.set_exception(RuntimeError("session cancelled"))
+        self._pending.clear()
+        self._task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await self._task
 
 
 class Executor:
@@ -36,62 +140,35 @@ class Executor:
     ) -> None:
         self._timeout_s = timeout_s
         self._max_heap_bytes = max_heap_bytes
-        self._lock = asyncio.Lock()
-        self._runtime = Runtime(RuntimeConfig(max_heap_size=self._max_heap_bytes))
         self._closed = False
         self._capabilities: list[Capability] = capabilities or []
 
-    async def execute(self, code: str, fns: Mapping[str, HostFn] | None = None) -> ExecutionResult:
+    async def start(
+        self, code: str, fns: Mapping[str, HostFn] | None = None
+    ) -> RunSession:
         if self._closed:
-            return ExecutionResult(error="Executor is closed")
+            raise RuntimeError("Executor is closed")
 
         all_fns: dict[str, HostFn] = dict(fns or {})
         for cap in self._capabilities:
             for fn_name, fn in cap.exports().items():
                 all_fns[f"{cap.namespace}.{fn_name}"] = fn
 
-        async def _dispatch(tool_name: str, args_json: str) -> str:
-            fn = all_fns.get(tool_name)
-            if fn is None:
-                return json.dumps({"error": f"Tool {tool_name} not found"})
-
-            try:
-                args = json.loads(args_json) if args_json else {}
-                if not isinstance(args, dict):
-                    return json.dumps({"error": "Tool args must be an object"})
-
-                value = fn(args)
-                if inspect.isawaitable(value):
-                    value = await value
-                return json.dumps({"result": value})
-            except Exception as exc:
-                return json.dumps({"error": str(exc)})
-
-        self._runtime.bind_function("__codemode_call", _dispatch)
-
         namespaces = [cap.namespace for cap in self._capabilities]
+        runtime = Runtime(RuntimeConfig(max_heap_size=self._max_heap_bytes))
         script = self._build_script(code, namespaces)
-        async with self._lock:
-            try:
-                out = await self._runtime.eval_async(script, timeout=self._timeout_s)
-            except TimeoutError:
-                return ExecutionResult(error="Execution timed out")
-            except JavaScriptError as exc:
-                return ExecutionResult(error=f"JavaScript runtime error: {exc}")
-            except Exception as exc:
-                return ExecutionResult(error=f"Executor failure: {exc}")
+        return RunSession(runtime, script, all_fns, self._timeout_s)
 
-        if not isinstance(out, dict):
-            return ExecutionResult(error="Executor returned invalid response shape")
-
-        return ExecutionResult(
-            result=out.get("result"), error=out.get("error"), logs=out.get("logs")
-        )
+    async def execute(
+        self, code: str, fns: Mapping[str, HostFn] | None = None
+    ) -> RunCompleted | RunFailed:
+        session = await self.start(code, fns=fns)
+        event = await session.next_event()
+        await session.cancel()
+        return event
 
     def close(self) -> None:
-        if not self._closed:
-            self._runtime.close()
-            self._closed = True
+        self._closed = True
 
     @staticmethod
     def _build_script(code: str, namespaces: list[str]) -> str:
