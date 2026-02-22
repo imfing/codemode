@@ -3,10 +3,11 @@ from codemode import Executor, RunCompleted
 
 class EchoCapability:
     namespace = "echo"
+    description = "Echo helpers"
 
     def exports(self):
-        async def ping(args):
-            return f"pong:{args.get('msg', '')}"
+        async def ping(*, msg: str = "") -> str:
+            return f"pong:{msg}"
 
         return {"ping": ping}
 
@@ -20,7 +21,7 @@ async def test_capability_namespace_routing():
     assert event.result == "pong:hello"
 
 
-async def test_flat_fns_still_work_alongside_capabilities():
+async def test_flat_fns_work_alongside_capabilities():
     executor = Executor(capabilities=[EchoCapability()])
     code = """
     async () => {
@@ -30,8 +31,8 @@ async def test_flat_fns_still_work_alongside_capabilities():
     }
     """
 
-    async def add(args):
-        return int(args["a"]) + int(args["b"])
+    async def add(a: int, b: int) -> int:
+        return int(a) + int(b)
 
     event = await executor.execute(code, fns={"add": add})
     executor.close()
@@ -40,8 +41,6 @@ async def test_flat_fns_still_work_alongside_capabilities():
 
 
 async def test_typed_kwargs_flat_fn():
-    """Flat function with keyword-only params is called with unpacked args."""
-
     async def add(*, a: int, b: int) -> int:
         return a + b
 
@@ -55,10 +54,9 @@ async def test_typed_kwargs_flat_fn():
 
 
 async def test_typed_kwargs_capability():
-    """Capability methods with keyword-only params are dispatched correctly."""
-
     class CalcCapability:
         namespace = "calc"
+        description = "Calculator"
 
         def exports(self):
             return {"multiply": self._multiply}
@@ -72,16 +70,14 @@ async def test_typed_kwargs_capability():
     assert result.result == 42
 
 
-async def test_dict_style_still_works():
-    """Existing dict-style functions are not broken by the dispatch change."""
-
-    async def legacy(args: dict) -> int:
-        return args["v"] * 2
+async def test_positional_params_dispatched_as_kwargs():
+    async def double(v: int) -> int:
+        return v * 2
 
     ex = Executor()
     result = await ex.execute(
         "async () => codemode.double({ v: 5 })",
-        fns={"double": legacy},
+        fns={"double": double},
     )
     assert isinstance(result, RunCompleted)
     assert result.result == 10

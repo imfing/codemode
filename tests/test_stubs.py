@@ -1,5 +1,3 @@
-from typing import Any
-
 from codemode import FsCapability, generate_stubs
 from codemode.executor import HostFn
 
@@ -61,21 +59,12 @@ def test_flat_fn_typed_style():
     assert "ping(args: { message: string }): Promise<string>;" in stubs
 
 
-def test_flat_fn_dict_style_fallback():
-    async def legacy(args: dict) -> Any:
-        return args
-
-    stubs = generate_stubs([], flat_fns={"legacy": legacy})
-    assert "legacy(args: Record<string, any>): Promise<any>;" in stubs
-
-
-def test_mixed_signature_falls_back_to_dict_style():
-    async def mixed(a: int, *, b: int) -> int:
+def test_positional_and_keyword_params_both_appear_in_stubs():
+    async def mixed(a: int, b: int = 0) -> int:
         return a + b
 
     stubs = generate_stubs([], flat_fns={"mixed": mixed})
-    assert "mixed(args: Record<string, any>): Promise<number>;" in stubs
-    assert "mixed(args: { a: number, b: number })" not in stubs
+    assert "mixed(args: { a: number, b?: number }): Promise<number>;" in stubs
 
 
 def test_optional_param_has_question_mark():

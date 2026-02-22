@@ -42,8 +42,8 @@ async def test_start_emits_host_call_for_unknown_tool():
 
 
 async def test_start_resolves_passed_fns_directly():
-    async def triple(args):
-        return args["n"] * 3
+    async def triple(n: int) -> int:
+        return n * 3
 
     executor = Executor()
     session = await executor.start(
@@ -111,8 +111,8 @@ async def test_logs_present_on_run_completed():
 
 
 async def test_execute_convenience_wrapper():
-    async def add(args):
-        return args["a"] + args["b"]
+    async def add(a: int, b: int) -> int:
+        return a + b
 
     executor = Executor()
     event = await executor.execute(

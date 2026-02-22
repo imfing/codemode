@@ -46,6 +46,7 @@ class _AlphaCapability:
 
 class _ZetaCapability:
     namespace = "zeta"
+    description = "Zeta tools"
 
     def exports(self) -> dict[str, Any]:
         return {"noop": self._noop}
@@ -125,6 +126,7 @@ def test_codemode_mcp_exports_real_server_class_when_sdk_is_available():
 def test_duplicate_capability_namespace_rejected():
     class _DuplicateAlpha:
         namespace = "alpha"
+        description = "Duplicate"
 
         def exports(self) -> dict[str, Any]:
             return {}

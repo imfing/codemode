@@ -6,7 +6,7 @@ import inspect
 import types
 from typing import Any, Callable, Union, get_args, get_origin
 
-from .executor import Capability, HostFn, _is_kwargs_style
+from .executor import Capability, HostFn
 
 
 def _py_to_ts(annotation: Any) -> str:
@@ -80,22 +80,25 @@ def _fn_stub(name: str, fn: Callable[..., Any], indent: str) -> list[str]:
     # `null` for union members (e.g. `str | None` -> `string | null`).
     ret_ts = "void" if ret in (None, type(None)) else _py_to_ts(ret)
 
-    if _is_kwargs_style(fn):
-        params = list(sig.parameters.values())
-        if any(param.kind != inspect.Parameter.KEYWORD_ONLY for param in params):
-            args_type = "Record<string, any>"
-        else:
-            fields = ", ".join(
-                (
-                    f"{param.name}"
-                    f"{'?' if param.default is not inspect.Parameter.empty else ''}: "
-                    f"{_py_to_ts(param.annotation)}"
-                )
-                for param in params
-            )
-            args_type = "{}" if not fields else f"{{ {fields} }}"
-    else:
-        args_type = "Record<string, any>"
+    params = [
+        p
+        for p in sig.parameters.values()
+        if p.name != "self"
+        and p.kind
+        not in (
+            inspect.Parameter.VAR_POSITIONAL,
+            inspect.Parameter.VAR_KEYWORD,
+        )
+    ]
+    fields = ", ".join(
+        (
+            f"{param.name}"
+            f"{'?' if param.default is not inspect.Parameter.empty else ''}: "
+            f"{_py_to_ts(param.annotation)}"
+        )
+        for param in params
+    )
+    args_type = "{}" if not fields else f"{{ {fields} }}"
 
     lines.append(f"{indent}{name}(args: {args_type}): Promise<{ret_ts}>;")
     return lines
@@ -109,11 +112,8 @@ def generate_stubs(
     lines = ["declare const codemode: {"]
 
     for cap in capabilities:
-        desc = getattr(cap, "description", None)
-        if desc is None:
-            desc = getattr(type(cap), "description", None)
-        if desc:
-            lines.append(f"  /** {str(desc).replace('*/', '* /')} */")
+        if cap.description:
+            lines.append(f"  /** {cap.description.replace('*/', '* /')} */")
         lines.append(f"  {cap.namespace}: {{")
         exports = cap.exports()
         for fn_name in sorted(exports):

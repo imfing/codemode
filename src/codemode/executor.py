@@ -10,26 +10,11 @@ from jsrun import JavaScriptError, Runtime, RuntimeConfig
 HostFn = Callable[..., Awaitable[Any] | Any]
 
 
-def _is_kwargs_style(fn: "Callable[..., Any]") -> bool:
-    """Return True for keyword-only (typed) host fns vs single-dict host fns."""
-    try:
-        sig = inspect.signature(fn)
-    except (ValueError, TypeError):
-        return False
-    return any(
-        p.kind == inspect.Parameter.KEYWORD_ONLY for p in sig.parameters.values()
-    )
-
-
 class Capability(Protocol):
-    """Capability contract for executor registration.
-
-    Optional metadata (for example ``description`` used by ``generate_stubs``)
-    may be present on implementations and is read via ``getattr``. It is not
-    declared here so existing capabilities remain protocol-compatible.
-    """
+    """Capability contract for executor registration."""
 
     namespace: str
+    description: str
 
     def exports(self) -> dict[str, HostFn]: ...
 
@@ -88,7 +73,7 @@ class RunSession:
             fn = all_fns.get(tool_name)
             if fn is not None:
                 try:
-                    value = fn(**args) if _is_kwargs_style(fn) else fn(args)
+                    value = fn(**args)
                     if inspect.isawaitable(value):
                         value = await value
                     return json.dumps({"result": value})

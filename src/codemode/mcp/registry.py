@@ -8,14 +8,6 @@ from codemode.executor import Capability, HostFn
 from codemode.stubs import first_doc_line, generate_stubs
 
 
-def _cap_description(cap: Capability) -> str:
-    return (
-        getattr(cap, "description", None)
-        or getattr(type(cap), "description", None)
-        or ""
-    )
-
-
 class MCPRegistry:
     """Stores capabilities and tools, assembles MCP-facing metadata."""
 
@@ -112,7 +104,7 @@ class MCPRegistry:
                 {
                     "name": namespace,
                     "kind": "capability",
-                    "description": _cap_description(cap) or None,
+                    "description": cap.description or None,
                 }
             )
             for fn_name, fn in sorted(cap.exports().items()):
