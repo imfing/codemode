@@ -118,3 +118,10 @@ async def test_execute_convenience_wrapper():
     )
     assert isinstance(event, RunCompleted)
     assert event.result == 7
+
+
+async def test_execute_returns_run_failed_for_unknown_tool():
+    executor = Executor()
+    event = await executor.execute("async () => codemode.unknown({})")
+    assert isinstance(event, RunFailed)
+    assert "unknown" in event.error.lower()

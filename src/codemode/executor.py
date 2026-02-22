@@ -165,7 +165,8 @@ class Executor:
         session = await self.start(code, fns=fns)
         event = await session.next_event()
         await session.cancel()
-        assert isinstance(event, (RunCompleted, RunFailed)), f"unexpected event: {event!r}"
+        if isinstance(event, HostCallRequest):
+            return RunFailed(error=f"Unknown tool: {event.target!r}")
         return event
 
     def close(self) -> None:
