@@ -7,7 +7,19 @@ from typing import Any, Awaitable, Callable, Mapping, Protocol
 
 from jsrun import JavaScriptError, Runtime, RuntimeConfig
 
-HostFn = Callable[[dict[str, Any]], Awaitable[Any] | Any]
+HostFn = Callable[..., Awaitable[Any] | Any]
+
+
+def _is_kwargs_style(fn: "Callable[..., Any]") -> bool:
+    """Return True if *fn* uses keyword-only params (typed style) vs a single dict arg."""
+    try:
+        sig = inspect.signature(fn)
+    except (ValueError, TypeError):
+        return False
+    return any(
+        p.kind == inspect.Parameter.KEYWORD_ONLY
+        for p in sig.parameters.values()
+    )
 
 
 class Capability(Protocol):
@@ -64,7 +76,7 @@ class RunSession:
             fn = all_fns.get(tool_name)
             if fn is not None:
                 try:
-                    value = fn(args)
+                    value = fn(**args) if _is_kwargs_style(fn) else fn(args)
                     if inspect.isawaitable(value):
                         value = await value
                     return json.dumps({"result": value})
