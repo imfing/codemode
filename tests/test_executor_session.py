@@ -1,7 +1,8 @@
 import asyncio
 
 import pytest
-from codemode import Executor, HostCallRequest, RunCompleted, RunFailed, RunEvent
+
+from codemode import Executor, HostCallRequest, RunCompleted, RunFailed
 
 
 def test_event_types_importable():
@@ -58,7 +59,7 @@ async def test_start_resolves_passed_fns_directly():
 async def test_unknown_call_id_raises():
     executor = Executor()
     session = await executor.start("async () => 1")
-    event = await session.next_event()
+    await session.next_event()  # consume first event
     await session.cancel()
     with pytest.raises(KeyError):
         await session.submit_result("bad-id", 42)

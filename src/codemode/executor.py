@@ -5,14 +5,14 @@ import json
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Mapping, Protocol
 
-from jsrun import Runtime, RuntimeConfig, JavaScriptError
-
+from jsrun import JavaScriptError, Runtime, RuntimeConfig
 
 HostFn = Callable[[dict[str, Any]], Awaitable[Any] | Any]
 
 
 class Capability(Protocol):
     namespace: str
+
     def exports(self) -> dict[str, HostFn]: ...
 
 
@@ -75,7 +75,9 @@ class RunSession:
             self._counter += 1
             fut: asyncio.Future[Any] = loop.create_future()
             self._pending[call_id] = fut
-            await self.events.put(HostCallRequest(call_id=call_id, target=tool_name, input=args))
+            await self.events.put(
+                HostCallRequest(call_id=call_id, target=tool_name, input=args)
+            )
             try:
                 value = await fut
                 return json.dumps({"result": value})
@@ -94,7 +96,9 @@ class RunSession:
             if error:
                 await self.events.put(RunFailed(error=str(error), logs=out.get("logs")))
             else:
-                await self.events.put(RunCompleted(result=out.get("result"), logs=out.get("logs")))
+                await self.events.put(
+                    RunCompleted(result=out.get("result"), logs=out.get("logs"))
+                )
         except TimeoutError:
             await self.events.put(RunFailed(error="Execution timed out"))
         except JavaScriptError as exc:
@@ -165,7 +169,9 @@ class Executor:
         try:
             event = await session.next_event()
             while isinstance(event, HostCallRequest):
-                await session.submit_error(event.call_id, f"Unknown tool: {event.target!r}")
+                await session.submit_error(
+                    event.call_id, f"Unknown tool: {event.target!r}"
+                )
                 event = await session.next_event()
             return event
         finally:
@@ -203,7 +209,11 @@ class Executor:
           try {{
             fn = eval({source});
           }} catch (err) {{
-            return {{ result: undefined, error: `Code parse error: ${{err.message}}`, logs: __logs }};
+            return {{
+              result: undefined,
+              error: `Code parse error: ${{err.message}}`,
+              logs: __logs
+            }};
           }}
 
           if (typeof fn !== "function") {{

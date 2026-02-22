@@ -1,6 +1,6 @@
 import os
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
 from codemode import Executor, RunCompleted, RunFailed
 from codemode.capabilities import EnvCapability, FsCapability, HttpCapability
 
@@ -33,7 +33,9 @@ async def test_env_no_allowed_keys_denies_all():
 async def test_fs_read_allowed_path(tmp_path):
     (tmp_path / "hello.txt").write_text("world")
     executor = Executor(capabilities=[FsCapability(allowed_paths=[str(tmp_path)])])
-    event = await executor.execute(f'async () => codemode.fs.read({{ path: "{tmp_path}/hello.txt" }})')
+    event = await executor.execute(
+        f'async () => codemode.fs.read({{ path: "{tmp_path}/hello.txt" }})'
+    )
     executor.close()
     assert isinstance(event, RunCompleted)
     assert event.result == "world"
@@ -55,7 +57,9 @@ async def test_fs_write_then_read(tmp_path):
 
 async def test_fs_blocked_path(tmp_path):
     executor = Executor(capabilities=[FsCapability(allowed_paths=[str(tmp_path)])])
-    event = await executor.execute('async () => codemode.fs.read({ path: "/etc/passwd" })')
+    event = await executor.execute(
+        'async () => codemode.fs.read({ path: "/etc/passwd" })'
+    )
     executor.close()
     assert isinstance(event, RunFailed)
     assert "not within allowed" in event.error
@@ -63,7 +67,9 @@ async def test_fs_blocked_path(tmp_path):
 
 async def test_fs_path_traversal_blocked(tmp_path):
     executor = Executor(capabilities=[FsCapability(allowed_paths=[str(tmp_path)])])
-    event = await executor.execute(f'async () => codemode.fs.read({{ path: "{tmp_path}/../etc/passwd" }})')
+    event = await executor.execute(
+        f'async () => codemode.fs.read({{ path: "{tmp_path}/../etc/passwd" }})'
+    )
     executor.close()
     assert isinstance(event, RunFailed)
     assert "not within allowed" in event.error
@@ -75,7 +81,9 @@ async def test_http_fetch_allowed_host():
     mock_response.headers = {"content-type": "application/json"}
     mock_response.text = '{"ok": true}'
 
-    executor = Executor(capabilities=[HttpCapability(allowed_hosts=["api.example.com"])])
+    executor = Executor(
+        capabilities=[HttpCapability(allowed_hosts=["api.example.com"])]
+    )
     code = 'async () => codemode.http.fetch({ url: "https://api.example.com/data" })'
 
     with patch("httpx.AsyncClient.request", new=AsyncMock(return_value=mock_response)):
@@ -88,8 +96,12 @@ async def test_http_fetch_allowed_host():
 
 
 async def test_http_fetch_blocked_host():
-    executor = Executor(capabilities=[HttpCapability(allowed_hosts=["api.example.com"])])
-    event = await executor.execute('async () => codemode.http.fetch({ url: "https://evil.com/data" })')
+    executor = Executor(
+        capabilities=[HttpCapability(allowed_hosts=["api.example.com"])]
+    )
+    event = await executor.execute(
+        'async () => codemode.http.fetch({ url: "https://evil.com/data" })'
+    )
     executor.close()
     assert isinstance(event, RunFailed)
     assert "not allowed" in event.error

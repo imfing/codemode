@@ -1,4 +1,4 @@
-from codemode import Executor, RunCompleted, RunFailed
+from codemode import Executor, RunCompleted
 
 
 class EchoCapability:
@@ -7,6 +7,7 @@ class EchoCapability:
     def exports(self):
         async def ping(args):
             return f"pong:{args.get('msg', '')}"
+
         return {"ping": ping}
 
 
@@ -28,6 +29,7 @@ async def test_flat_fns_still_work_alongside_capabilities():
       return { a, b };
     }
     """
+
     async def add(args):
         return int(args["a"]) + int(args["b"])
 
