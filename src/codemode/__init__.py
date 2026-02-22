@@ -1,8 +1,8 @@
-from .executor import BaseExecutor, Capability, Executor
+from .executor import SupportsExecute, Capability, Executor
 from .capabilities import EnvCapability, FsCapability, HttpCapability
 
 __all__ = [
-    "BaseExecutor",
+    "SupportsExecute",
     "Capability",
     "Executor",
     "EnvCapability",

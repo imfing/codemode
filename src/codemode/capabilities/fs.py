@@ -1,7 +1,7 @@
 import asyncio
 from pathlib import Path
 from typing import Any
-from codemode.executor import Fn
+from codemode.executor import HostFn
 
 
 class FsCapability:
@@ -10,7 +10,7 @@ class FsCapability:
     def __init__(self, *, allowed_paths: list[str]) -> None:
         self._allowed = [Path(p).resolve() for p in allowed_paths]
 
-    def functions(self) -> dict[str, Fn]:
+    def exports(self) -> dict[str, HostFn]:
         return {"read": self._read, "write": self._write}
 
     def _check_path(self, raw: str) -> Path:

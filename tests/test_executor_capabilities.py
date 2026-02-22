@@ -5,7 +5,7 @@ from codemode import Executor
 class EchoCapability:
     namespace = "echo"
 
-    def functions(self):
+    def exports(self):
         async def ping(args):
             return f"pong:{args.get('msg', '')}"
         return {"ping": ping}

@@ -7,23 +7,23 @@ from typing import Any, Awaitable, Callable, Mapping, Protocol
 from jsrun import Runtime, RuntimeConfig, JavaScriptError
 
 
-Fn = Callable[[dict[str, Any]], Awaitable[Any] | Any]
+HostFn = Callable[[dict[str, Any]], Awaitable[Any] | Any]
 
 
 class Capability(Protocol):
     namespace: str
-    def functions(self) -> dict[str, Fn]: ...
+    def exports(self) -> dict[str, HostFn]: ...
 
 
 @dataclass
-class ExecuteResult:
+class ExecutionResult:
     result: Any = None
     error: str | None = None
     logs: list[str] | None = None
 
 
-class BaseExecutor(Protocol):
-    async def execute(self, code: str, fns: Mapping[str, Fn]) -> ExecuteResult: ...
+class SupportsExecute(Protocol):
+    async def execute(self, code: str, fns: Mapping[str, HostFn]) -> ExecutionResult: ...
 
 
 class Executor:
@@ -41,13 +41,13 @@ class Executor:
         self._closed = False
         self._capabilities: list[Capability] = capabilities or []
 
-    async def execute(self, code: str, fns: Mapping[str, Fn] | None = None) -> ExecuteResult:
+    async def execute(self, code: str, fns: Mapping[str, HostFn] | None = None) -> ExecutionResult:
         if self._closed:
-            return ExecuteResult(error="Executor is closed")
+            return ExecutionResult(error="Executor is closed")
 
-        all_fns: dict[str, Fn] = dict(fns or {})
+        all_fns: dict[str, HostFn] = dict(fns or {})
         for cap in self._capabilities:
-            for fn_name, fn in cap.functions().items():
+            for fn_name, fn in cap.exports().items():
                 all_fns[f"{cap.namespace}.{fn_name}"] = fn
 
         async def _dispatch(tool_name: str, args_json: str) -> str:
@@ -75,16 +75,16 @@ class Executor:
             try:
                 out = await self._runtime.eval_async(script, timeout=self._timeout_s)
             except TimeoutError:
-                return ExecuteResult(error="Execution timed out")
+                return ExecutionResult(error="Execution timed out")
             except JavaScriptError as exc:
-                return ExecuteResult(error=f"JavaScript runtime error: {exc}")
+                return ExecutionResult(error=f"JavaScript runtime error: {exc}")
             except Exception as exc:
-                return ExecuteResult(error=f"Executor failure: {exc}")
+                return ExecutionResult(error=f"Executor failure: {exc}")
 
         if not isinstance(out, dict):
-            return ExecuteResult(error="Executor returned invalid response shape")
+            return ExecutionResult(error="Executor returned invalid response shape")
 
-        return ExecuteResult(
+        return ExecutionResult(
             result=out.get("result"), error=out.get("error"), logs=out.get("logs")
         )
 

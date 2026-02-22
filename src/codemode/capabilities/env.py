@@ -1,6 +1,6 @@
 import os
 from typing import Any
-from codemode.executor import Fn
+from codemode.executor import HostFn
 
 
 class EnvCapability:
@@ -9,7 +9,7 @@ class EnvCapability:
     def __init__(self, *, allowed_keys: list[str]) -> None:
         self._allowed: set[str] = set(allowed_keys)
 
-    def functions(self) -> dict[str, Fn]:
+    def exports(self) -> dict[str, HostFn]:
         return {"get": self._get}
 
     async def _get(self, args: dict[str, Any]) -> str | None:

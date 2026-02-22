@@ -1,7 +1,7 @@
 from typing import Any
 from urllib.parse import urlparse
 import httpx
-from codemode.executor import Fn
+from codemode.executor import HostFn
 
 
 class HttpCapability:
@@ -12,7 +12,7 @@ class HttpCapability:
             set(allowed_hosts) if allowed_hosts is not None else None
         )
 
-    def functions(self) -> dict[str, Fn]:
+    def exports(self) -> dict[str, HostFn]:
         return {"fetch": self._fetch}
 
     def _check_host(self, url: str) -> None:
