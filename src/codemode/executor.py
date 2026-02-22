@@ -180,6 +180,12 @@ class Executor:
     def close(self) -> None:
         self._closed = True
 
+    async def __aenter__(self) -> "Executor":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        self.close()
+
     @staticmethod
     def _build_script(code: str, namespaces: list[str]) -> str:
         source = json.dumps(code)

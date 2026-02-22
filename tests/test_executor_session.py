@@ -168,3 +168,19 @@ async def test_start_emits_failure_if_runtime_bind_fails(monkeypatch):
     assert isinstance(event, RunFailed)
     assert "bind exploded" in event.error
     assert state["closed"] is True
+
+
+@pytest.mark.asyncio
+async def test_executor_context_manager_returns_executor():
+    async with Executor() as ex:
+        result = await ex.execute("async () => 99")
+    assert isinstance(result, RunCompleted)
+    assert result.result == 99
+
+
+@pytest.mark.asyncio
+async def test_executor_context_manager_closes_on_exit():
+    async with Executor() as ex:
+        pass
+    with pytest.raises(RuntimeError, match="closed"):
+        await ex.execute("async () => 1")
