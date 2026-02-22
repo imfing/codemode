@@ -4,11 +4,25 @@ version = "0.1.0"
 description = "Code Mode: use LLMs to generate executable code that performs tool calls."
 readme = "README.md"
 authors = [{ name = "Xin", email = "xin@imfing.com" }]
+license = "MIT"
+keywords = ["llm", "code-generation", "tool-calling", "mcp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
 requires-python = ">=3.10"
 dependencies = [
     "httpx>=0.28.1",
     "jsrun>=0.1.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/imfing/codemode"
+Repository = "https://github.com/imfing/codemode"
+Issues = "https://github.com/imfing/codemode/issues"
 
 [project.optional-dependencies]
 mcp = [
