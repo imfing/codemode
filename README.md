@@ -9,12 +9,12 @@ Codemode runs that code in an in-process V8 isolate via [jsrun](https://github.c
 ## Install
 
 ```bash
-pip install codemode[mcp]
+pip install py-codemode[mcp]
 # or
-uv add codemode[mcp]
+uv add py-codemode[mcp]
 ```
 
-For the core executor without MCP: `pip install codemode`
+For the core executor without MCP: `pip install py-codemode`
 
 ## Quick start
 
